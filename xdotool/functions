@@ -1,5 +1,13 @@
 # vim: set nowrap filetype=zsh:
-#
+
+_zsh-notify-get-active-window-id() {
+    if command -v xdotool > /dev/null 2>&1; then
+        xdotool getwindowfocus
+    else
+        return 1
+    fi
+}
+
 # is-terminal-active checks if the current window (identified by the window-id
 # stored in zstyle) is active, and exits with 1 if not; it does support TMUX,
 # but doesn't support tabs.
@@ -12,7 +20,12 @@ is-terminal-active() {
     function is-terminal-window-active {
         local active_wid wid
 
-        active_wid=$(xdotool getwindowfocus)
+        active_wid=$(_zsh-notify-get-active-window-id)
+        # Fail = we can't get active window ID. Treat window as always inactive
+        # in this case.
+        if [[ $? != 0 ]]; then
+            return 1
+        fi
 
         zstyle -s ':notify:' window-id wid
 
@@ -135,7 +148,7 @@ function store-window-id() {
     # the terminal used to type the command, as this function is run as a prexec
     # hook.
     if [[ -z "$WINDOWID" || "$always_check" == 'yes' ]]; then
-        zstyle ':notify:*' window-id "$(xdotool getwindowfocus)"
+        zstyle ':notify:*' window-id "$(_zsh-notify-get-active-window-id)"
     else
         zstyle ':notify:*' window-id "$WINDOWID"
     fi
