@@ -116,10 +116,10 @@ function zsh-notify() {
 
     local wid
     local activation_method=none
-    if command -v wmctrl > /dev/null 2>&1; then
-        activation_method=wmctrl
-    elif _zsh-notify-should-use-kdotool; then
+    if _zsh-notify-should-use-kdotool; then
         activation_method=kdotool
+    elif command -v wmctrl > /dev/null 2>&1; then
+        activation_method=wmctrl
     fi
     if [[ "$activation_method" != 'none' ]]; then
 
