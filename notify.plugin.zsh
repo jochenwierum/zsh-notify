@@ -5,7 +5,7 @@ plugin_dir="$(dirname $0:A)"
 if [[ "$TERM_PROGRAM" == 'iTerm.app' ]] || [[ "$TERM_PROGRAM" == 'Apple_Terminal' ]] || [[ -n "$ITERM_SESSION_ID" ]] || [[ -n "$TERM_SESSION_ID" ]]; then
     source "$plugin_dir"/applescript/functions
 elif [[ "$DISPLAY" != '' || "$WAYLAND_DISPLAY" != '' ]]; then
-    source "$plugin_dir"/xdotool/functions
+    source "$plugin_dir"/linux/functions
 else
     echo "zsh-notify: unsupported environment" >&2
     return
@@ -81,20 +81,20 @@ function _zsh-notify-should-notify() {
     # `always-check-active-window` is set.
     local check_focus
     zstyle -b ':notify:*' check-focus check_focus
-    if [[ $check_focus != no ]] && is-terminal-active; then
+    if [[ $check_focus != no ]] && _is-terminal-active; then
         return 4
     fi
     return 0
 }
 
 # store command line and start time for later
-function zsh-notify-before-command() {
+function _zsh-notify-before-command() {
     declare -g zsh_notify_last_command="$1"
     declare -g zsh_notify_start_time=$EPOCHSECONDS
 }
 
 # notify about the last command's success or failure -- maybe.
-function zsh-notify-after-command() {
+function _zsh-notify-after-command() {
     local last_status=$?
 
     local error_log notifier now time_elapsed
@@ -118,5 +118,5 @@ function zsh-notify-after-command() {
 zmodload zsh/datetime
 
 autoload -U add-zsh-hook
-add-zsh-hook preexec zsh-notify-before-command
-add-zsh-hook precmd zsh-notify-after-command
+add-zsh-hook preexec _zsh-notify-before-command
+add-zsh-hook precmd _zsh-notify-after-command

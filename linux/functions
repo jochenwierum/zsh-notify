@@ -1,32 +1,41 @@
 # vim: set nowrap filetype=zsh:
 
-# Use kdotool when it is available and we're in KDE Plasma Wayland
-_zsh-notify-should-use-kdotool() {
-    [[ "$WAYLAND_DISPLAY" != '' ]] &&
-        [[ "$XDG_CURRENT_DESKTOP" == 'KDE' ]] &&
-        command -v kdotool > /dev/null 2>&1
-}
-
-_zsh-notify-should-use-swaymsg() {
-    [[ "$WAYLAND_DISPLAY" != '' ]] && [[ "$XDG_SESSION_DESKTOP" == 'sway' ]]
+_zsh-activation-method() {
+    if [[ "$WAYLAND_DISPLAY" != '' ]] && [[ "$XDG_SESSION_DESKTOP" == 'sway' ]]; then
+        echo sway
+    elif [[ "$WAYLAND_DISPLAY" != '' ]] && [[ "$XDG_CURRENT_DESKTOP" == 'KDE' ]] && command -v kdotool > /dev/null 2>&1; then
+        echo kdotool
+    elif [[ -n $WAYLAND_DISPLAY ]] && command -v wmctrl > /dev/null 2>&1 && command -v xdotool > /dev/null 2>&1; then
+        echo xorg
+    else
+        echo none
+    fi
 }
 
 _zsh-notify-get-active-window-id() {
-    if _zsh-notify-should-use-swaymsg; then
-        swaymsg -t get_tree | jq 'recurse(.nodes[]) | select(.focused).id'
-    elif _zsh-notify-should-use-kdotool; then
-        kdotool getactivewindow
-    elif command -v xdotool > /dev/null 2>&1; then
-        xdotool getwindowfocus
-    else
-        return 1
-    fi
+    local activation_method
+    zstyle -s ':notify:*' method activation_method
+
+    case "$activation_method" in
+        xorg) 
+            xdotool getwindowfocus
+            ;;
+        kdotool) 
+            kdotool getactivewindow
+            ;;
+        sway) 
+            swaymsg -t get_tree | jq 'recurse(.nodes[]) | select(.focused).id'
+            ;;
+        *)
+            return 1
+            ;;
+    esac
 }
 
 # is-terminal-active checks if the current window (identified by the window-id
 # stored in zstyle) is active, and exits with 1 if not; it does support TMUX,
 # but doesn't support tabs.
-is-terminal-active() {
+_is-terminal-active() {
     local plugin_dir
 
     zstyle -s ':notify:' plugin-dir plugin_dir
@@ -120,28 +129,21 @@ function zsh-notify() {
         fi
     fi
 
-    local wid
-    local activation_method=none
-    if _zsh-notify-should-use-swaymsg; then
-        activation_method=sway
-    elif [[ -n $WAYLAND_DISPLAY ]] && command -v wmctrl > /dev/null 2>&1; then
-        activation_method=wmctrl
-    elif _zsh-notify-should-use-kdotool; then
-        activation_method=kdotool
-    fi
+    local wid activation_method
+    zstyle -s ':notify:*' method activation_method
 
     if [[ "$activation_method" != 'none' ]]; then
         zstyle -s ':notify:' window-id wid
 
         if zstyle -t ':notify:' activate-terminal; then
             case "$activation_method" in
-                wmctrl) wmctrl -ia "$wid" ;;
+                xorg) wmctrl -ia "$wid" ;;
                 kdotool) kdotool windowactivate "$wid" ;;
                 sway) swaymsg '[con_id='"$wid"']' focus >/dev/null ;;
             esac
         elif ! (zstyle -t ':notify:' disable-urgent); then
             case "$activation_method" in
-                wmctrl) wmctrl -i -r "$wid" -b add,demands_attention ;;
+                xorg) wmctrl -i -r "$wid" -b add,demands_attention ;;
                 kdotool) kdotool windowstate --add DEMANDS_ATTENTION "$wid" ;;
                 sway) swaymsg '[con_id='"$wid"']' urgent enable >/dev/null ;;
             esac
@@ -164,7 +166,7 @@ function zsh-notify() {
 # WINDOWID will only be correct for new shells in the new window, or for
 # existing shells in the previous window, but in all other cases it will be
 # incorrect.
-function store-window-id() {
+function _store-window-id() {
     if ! (zstyle -t ':notify:' check-focus); then
         return
     fi
@@ -186,5 +188,6 @@ function store-window-id() {
     fi
 }
 
+zstyle ':notify:*' method "$(_zsh-activation-method)"
 autoload -U add-zsh-hook
-add-zsh-hook preexec store-window-id
+add-zsh-hook preexec _store-window-id
